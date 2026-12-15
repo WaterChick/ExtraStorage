@@ -1,103 +1,90 @@
 package me.hsgamer.extrastorage;
 
-import io.github.projectunified.minelib.scheduler.async.AsyncScheduler;
-import me.hsgamer.extrastorage.commands.AdminCommands;
-import me.hsgamer.extrastorage.commands.PlayerCommands;
-import me.hsgamer.extrastorage.commands.handler.CommandHandler;
-import me.hsgamer.extrastorage.configs.Message;
-import me.hsgamer.extrastorage.configs.Setting;
-import me.hsgamer.extrastorage.configs.types.BukkitConfigChecker;
+import io.github.projectunified.craftconfig.bukkit.BukkitConfig;
+import io.github.projectunified.craftconfig.proxy.ConfigGenerator;
+import io.github.projectunified.minelib.spigot.plugin.base.BasePlugin;
+import io.github.projectunified.minelib.spigot.plugin.permission.PermissionComponent;
+import io.github.projectunified.minelib.spigot.scheduler.async.AsyncScheduler;
+import me.hsgamer.extrastorage.config.MessageConfig;
+import me.hsgamer.extrastorage.config.SettingConfig;
+import me.hsgamer.extrastorage.data.Constants;
 import me.hsgamer.extrastorage.data.log.Log;
-import me.hsgamer.extrastorage.data.user.UserManager;
-import me.hsgamer.extrastorage.data.worth.WorthManager;
 import me.hsgamer.extrastorage.gui.*;
-import me.hsgamer.extrastorage.gui.abstraction.GuiCreator;
-import me.hsgamer.extrastorage.hooks.placeholder.ESPlaceholder;
-import me.hsgamer.extrastorage.listeners.InventoryListener;
-import me.hsgamer.extrastorage.listeners.ItemListener;
-import me.hsgamer.extrastorage.listeners.PickupListener;
-import me.hsgamer.extrastorage.listeners.PlayerListener;
+import me.hsgamer.extrastorage.listener.DropListener;
+import me.hsgamer.extrastorage.listener.InventoryUIListener;
+import me.hsgamer.extrastorage.listener.PickupListener;
+import me.hsgamer.extrastorage.listener.PlayerListener;
+import me.hsgamer.extrastorage.manager.*;
 import me.hsgamer.hscore.license.common.LicenseStatus;
 import me.hsgamer.hscore.license.polymart.PolymartLicenseChecker;
 import me.hsgamer.hscore.license.spigotmc.SpigotLicenseChecker;
 import me.hsgamer.hscore.license.template.LicenseTemplate;
-import org.bstats.bukkit.Metrics;
-import org.bstats.charts.SimplePie;
-import org.bukkit.Bukkit;
-import org.bukkit.inventory.InventoryHolder;
-import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-public final class ExtraStorage extends JavaPlugin {
-
+public final class ExtraStorage extends BasePlugin {
     private static ExtraStorage instance;
 
-    private boolean firstLoad;
-
-    private Metrics metrics;
-
-    private Setting setting;
-    private Message message;
-
-    private UserManager userManager;
-    private WorthManager worthManager;
-
-    private Log log;
-
-    private ESPlaceholder placeholder;
-
     public static ExtraStorage getInstance() {
-        return ExtraStorage.instance;
+        return instance;
     }
 
     @Override
-    public void onLoad() {
+    public void load() {
         instance = this;
-        this.firstLoad = (!this.getDataFolder().exists());
-    }
-
-    @Override
-    public void onEnable() {
+        boolean firstLoad = !getDataFolder().exists();
         if (firstLoad) {
             getLogger().warning("It seems this is the first time this plugin is run on your server.");
             getLogger().warning("Please take a look at the 'Whitelist' option in the config.yml file before the player data is loaded.");
             getLogger().warning("Once the player data was loaded, you should use '/esadmin whitelist' command to apply changes to your players' filter (do not configure it manually).");
         }
-
-        this.metrics = new Metrics(this, 18779);
-
-        this.loadConfigs();
-        this.userManager = new UserManager(this);
-        this.loadGuiFile();
-        this.addExtraMetrics();
-
-        this.log = new Log(this);
-
-        this.registerCommands();
-        this.registerEvents();
-
-        if (getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
-            placeholder = new ESPlaceholder(this);
-            if (placeholder.register())
-                getLogger().info("Hooked into PlaceholderAPI");
-        }
-
-        this.checkLicense();
     }
 
     @Override
-    public void onDisable() {
-        if ((placeholder != null) && placeholder.isRegistered()) placeholder.unregister();
-        Bukkit.getServer().getOnlinePlayers().forEach(player -> {
-            InventoryHolder holder = player.getOpenInventory().getTopInventory().getHolder();
-            if (holder instanceof GuiCreator) player.closeInventory();
-        });
-        if (userManager != null) {
-            userManager.stop();
-            userManager.save();
-        }
+    protected List<Object> getComponents() {
+        return Arrays.asList(
+                // Permissions
+                new PermissionComponent(Constants.PERMISSIONS),
+
+                // Configs
+                ConfigGenerator.newInstance(SettingConfig.class, new BukkitConfig(this, "config.yml")),
+                ConfigGenerator.newInstance(MessageConfig.class, new BukkitConfig(this, "messages.yml")),
+
+                // Managers
+                new WorthManager(this),
+                new ActionManager(this),
+                new UserManager(this),
+                new Log(this),
+
+                // Metrics
+                new MetricsManager(this),
+
+                // Hooks
+                new HookManager(this),
+                new CacheManager(this),
+
+                // GUIs
+                new StorageGUI(this),
+                new FilterGUI(this),
+                new PartnerGUI(this),
+                new WhitelistGUI(this),
+
+                // Listeners
+                new InventoryUIListener(this),
+                new PlayerListener(this),
+                new DropListener(this),
+                new PickupListener(this),
+
+                // Commands
+                new CommandManager(this)
+        );
+    }
+
+    @Override
+    public void enable() {
+        checkLicense();
     }
 
     private void checkLicense() {
@@ -107,66 +94,5 @@ public final class ExtraStorage extends JavaPlugin {
             Map.Entry<LicenseStatus, List<String>> result = template.getResult();
             result.getValue().forEach(result.getKey() == LicenseStatus.VALID ? getLogger()::info : getLogger()::warning);
         });
-    }
-
-    private void loadConfigs() {
-        this.setting = new Setting();
-        this.message = new Message();
-        this.worthManager = new WorthManager();
-
-        new BukkitConfigChecker(setting, message).startTracking();
-    }
-
-    private void loadGuiFile() {
-        new FilterGui(null, -1);
-        new PartnerGui(null, -1);
-        //new SellGui(null, -1);
-        new StorageGui(null, -1);
-        new WhitelistGui(null, -1);
-    }
-
-    private void registerCommands() {
-        final CommandHandler handler = new CommandHandler();
-        handler.addPrimaryCommand(new AdminCommands());
-        handler.addPrimaryCommand(new PlayerCommands());
-    }
-
-    private void registerEvents() {
-        new PlayerListener(this);
-        new InventoryListener(this);
-        new ItemListener(this);
-        new PickupListener(this);
-    }
-
-    private void addExtraMetrics() {
-        if (instance.getSetting().getDBType().equalsIgnoreCase("mysql")) {
-            metrics.addCustomChart(new SimplePie("database", () -> "MySQL"));
-        } else {
-            metrics.addCustomChart(new SimplePie("database", () -> "SQLite"));
-        }
-    }
-
-    public Metrics getMetrics() {
-        return this.metrics;
-    }
-
-    public Setting getSetting() {
-        return this.setting;
-    }
-
-    public Message getMessage() {
-        return this.message;
-    }
-
-    public UserManager getUserManager() {
-        return this.userManager;
-    }
-
-    public WorthManager getWorthManager() {
-        return this.worthManager;
-    }
-
-    public Log getLog() {
-        return this.log;
     }
 }

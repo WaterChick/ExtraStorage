@@ -1,5 +1,6 @@
 package me.hsgamer.extrastorage.util;
 
+import com.cryptomorin.xseries.XMaterial;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
@@ -8,9 +9,9 @@ import io.github.projectunified.uniitem.api.Item;
 import io.github.projectunified.uniitem.api.ItemKey;
 import me.hsgamer.extrastorage.Debug;
 import me.hsgamer.extrastorage.ExtraStorage;
+import me.hsgamer.extrastorage.config.SettingConfig;
 import me.hsgamer.extrastorage.data.Constants;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
@@ -19,6 +20,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -42,22 +44,14 @@ public class ItemUtil {
                         // IGNORED
                     }
 
-                    Material material = null;
+                    Optional<XMaterial> optionalXMaterial = XMaterial.matchXMaterial(key);
+                    if (optionalXMaterial.isPresent()) {
+                        return new XVanillaItem(optionalXMaterial.get());
+                    }
 
                     String[] split = key.split(":", 2);
-                    if (split.length == 2) {
-                        String possibleType = split[0];
-
-                        Material possibleMaterial = Material.matchMaterial(possibleType);
-                        if (possibleMaterial != null) {
-                            material = possibleMaterial;
-                        }
-                    }
-
-                    if (material == null) {
-                        material = Material.matchMaterial(key);
-                    }
-
+                    String materialName = split.length == 2 ? split[0] : key;
+                    Material material = Material.matchMaterial(materialName);
                     if (material != null) {
                         return new VanillaItem(material);
                     }
@@ -77,7 +71,9 @@ public class ItemUtil {
             if (itemKey == null) {
                 keyStr = Constants.INVALID;
             } else {
-                if (validItem instanceof VanillaItem && itemKey.type().equals(NamespacedKey.MINECRAFT)) {
+                if (validItem instanceof XVanillaItem) {
+                    keyStr = ((XVanillaItem) validItem).getName();
+                } else if (validItem instanceof VanillaItem) {
                     keyStr = ((VanillaItem) validItem).getName();
                 } else {
                     keyStr = itemKey.type().toUpperCase(Locale.ROOT) + ":" + itemKey.id();
@@ -114,17 +110,21 @@ public class ItemUtil {
                 return k;
             }
 
+            Optional<XMaterial> optionalXMaterial = XMaterial.matchXMaterial(k);
+            if (optionalXMaterial.isPresent()) {
+                return optionalXMaterial.get().name();
+            }
+
             String possibleType = split[0];
             String possibleId = split[1];
 
-            // Return the type if it's a Material
             Material material = Material.matchMaterial(possibleType);
             if (material != null) {
                 return material.name();
             }
 
-            // Always put the type in uppercase
-            return possibleType.toUpperCase(Locale.ROOT) + ":" + possibleId;
+            String normalizedType = provider.normalize(possibleType).toUpperCase(Locale.ROOT);
+            return normalizedType + ":" + possibleId;
         });
     }
 
@@ -142,6 +142,65 @@ public class ItemUtil {
         }
     }
 
+    /**
+     * Check if the item stack is null or air.
+     *
+     * @param stack the item stack
+     * @return true if the stack is null or air, otherwise false
+     */
+    public static boolean isAir(ItemStack stack) {
+        return (stack == null) || (stack.getType() == Material.AIR);
+    }
+
+    /**
+     * Limit the amount to the range of an item stack, so a stacker amount that is bigger than an item stack
+     * can still be written back to the item.
+     *
+     * @param amount the amount
+     * @return the amount, capped at {@link Integer#MAX_VALUE}
+     */
+    public static int toItemAmount(long amount) {
+        return (int) Math.min(amount, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Get the free space of the player's inventory for the item.
+     *
+     * @param player the player
+     * @param item   the item stack
+     * @return the amount of the item that can fit into the inventory, capped at the stack amount,
+     * or -1 if the inventory has no room for the item
+     */
+    public static int getFreeSpace(Player player, ItemStack item) {
+        int empty = 0;
+        for (ItemStack stack : CompatItemUtil.getStorageContents(player.getInventory())) {
+            if (empty >= item.getAmount()) break;
+            if (isAir(stack)) {
+                empty += item.getMaxStackSize();
+                continue;
+            }
+            if (!item.isSimilar(stack)) continue;
+            empty += (stack.getMaxStackSize() - stack.getAmount());
+        }
+        if (empty > 0) return Math.min(empty, item.getAmount());
+        return -1;
+    }
+
+    /**
+     * Check if the stack should be stored into the storage instead of the player's inventory.
+     * <p>
+     * When {@code onlyStoreWhenInvFull} is disabled, the stack can always be stored.
+     * Otherwise, it can only be stored when the inventory cannot hold the whole stack.
+     *
+     * @param player the player
+     * @param item   the item stack
+     * @return true if the stack should be stored into the storage, otherwise false
+     */
+    public static boolean canStore(Player player, ItemStack item) {
+        if (!ExtraStorage.getInstance().get(SettingConfig.class).onlyStoreWhenInvFull()) return true;
+        return getFreeSpace(player, item) < item.getAmount();
+    }
+
     public static Item getItem(String key) {
         try {
             return itemCache.get(key);
@@ -152,14 +211,21 @@ public class ItemUtil {
     }
 
     public static Item getItem(ItemStack item) {
-        return item.hasItemMeta() ? provider.wrap(item) : new VanillaItem(item.getType());
+        if (item.hasItemMeta()) return provider.wrap(item);
+        try {
+            XMaterial material = XMaterial.matchXMaterial(item);
+            return new XVanillaItem(material);
+        } catch (Exception e) {
+            // IGNORED - New materials XSeries hasn't recognized
+        }
+        return new VanillaItem(item.getType());
     }
 
     public static ItemType getItemType(Item item) {
         if (!item.isValid()) {
             return ItemType.NONE;
         }
-        return item instanceof VanillaItem ? ItemType.VANILLA : ItemType.CUSTOM;
+        return item instanceof VanillaItem || item instanceof XVanillaItem ? ItemType.VANILLA : ItemType.CUSTOM;
     }
 
     public enum ItemType {
@@ -184,9 +250,9 @@ public class ItemUtil {
 
         @Override
         public @Nullable ItemKey key() {
-            if (material == null) return null;
-            NamespacedKey key = material.getKey();
-            return new ItemKey(key.getNamespace(), key.getKey());
+            String name = getName();
+            if (name == null) return null;
+            return new ItemKey("minecraft", name);
         }
 
         @Override
@@ -204,6 +270,46 @@ public class ItemUtil {
         public boolean isSimilar(@NotNull ItemStack itemStack) {
             if (material == null) return false;
             return !itemStack.hasItemMeta() && Objects.equals(material, itemStack.getType());
+        }
+    }
+
+    public static final class XVanillaItem implements Item {
+        private final @Nullable XMaterial material;
+
+        public XVanillaItem(@Nullable XMaterial material) {
+            this.material = material;
+        }
+
+        public String getName() {
+            return material != null ? material.name() : null;
+        }
+
+        @Override
+        public boolean isValid() {
+            return material != null;
+        }
+
+        @Override
+        public @Nullable ItemKey key() {
+            if (material == null) return null;
+            return new ItemKey("xminecraft", material.name().toLowerCase(Locale.ROOT));
+        }
+
+        @Override
+        public @Nullable ItemStack bukkitItem() {
+            if (material == null) return null;
+            return material.parseItem();
+        }
+
+        @Override
+        public @Nullable ItemStack bukkitItem(@NotNull Player player) {
+            return bukkitItem();
+        }
+
+        @Override
+        public boolean isSimilar(@NotNull ItemStack item) {
+            if (material == null) return false;
+            return !item.hasItemMeta() && material.isSimilar(item);
         }
     }
 }
