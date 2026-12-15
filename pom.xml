@@ -6,7 +6,7 @@
 	
 	<groupId>me.hsgamer</groupId>
 	<artifactId>ExtraStorage</artifactId>
-	<version>3.9.1</version>
+	<version>3.16.3</version>
 	<packaging>jar</packaging>
 
 	<name>ExtraStorage</name>
@@ -15,62 +15,77 @@
         <java.version>1.8</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
-		<core.version>4.7.6</core.version>
-		<topper.version>4.13.1</topper.version>
-		<minelib.version>1.2.5</minelib.version>
+		<topper.version>4.22.0</topper.version>
 		<spigot.version>1.20-R0.1-SNAPSHOT</spigot.version>
-		<authlib.version>5.0.47</authlib.version>
-		<bstats.version>3.0.2</bstats.version>
-		<headdatabase.version>1.3.1</headdatabase.version>
-		<vault.version>1.7.1</vault.version>
+		<bstats.version>3.2.1</bstats.version>
+		<faststats.version>0.22.0</faststats.version>
+		<vault.version>2.20</vault.version>
 		<sellgui.version>1.6.1</sellgui.version>
-		<placeholderapi.version>2.11.5</placeholderapi.version>
-		<wildstacker.version>2025.2</wildstacker.version>
-		<ultimatestacker.version>1.0.0-20240329.173606-35</ultimatestacker.version>
-		<rosestacker.version>1.5.20</rosestacker.version>
-		<uniitem.version>2.4.0</uniitem.version>
-		<craftitem.version>1.4.1</craftitem.version>
+		<placeholderapi.version>2.12.3</placeholderapi.version>
+		<wildstacker.version>2026.2</wildstacker.version>
+		<ultimatestacker.version>5.0.0-SNAPSHOT</ultimatestacker.version>
+		<rosestacker.version>1.5.42</rosestacker.version>
+		<uniitem.version>2.7.2</uniitem.version>
+		<craftitem.version>1.6.2</craftitem.version>
+		<craftux.version>1.7.0</craftux.version>
+		<craftdatabase.version>0.2.0</craftdatabase.version>
+		<maptemplate.version>1.0.2</maptemplate.version>
 	</properties>
-	
+
 	<build>
 		<finalName>${project.name}</finalName>
 		<plugins>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-compiler-plugin</artifactId>
-				<version>3.14.1</version>
+				<version>3.16.0</version>
 				<configuration>
 					<source>${java.version}</source>
 					<target>${java.version}</target>
+					<annotationProcessorPaths>
+						<annotationProcessorPath>
+							<groupId>io.github.projectunified</groupId>
+							<artifactId>craftcommand-bukkit-processor</artifactId>
+						</annotationProcessorPath>
+					</annotationProcessorPaths>
 				</configuration>
 			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-shade-plugin</artifactId>
-				<version>3.6.1</version>
+				<version>3.6.2</version>
 				<executions>
 					<execution>
 						<phase>package</phase>
 						<goals><goal>shade</goal></goals>
 						<configuration>
 							<createDependencyReducedPom>false</createDependencyReducedPom>
-							<minimizeJar>false</minimizeJar>
+							<minimizeJar>true</minimizeJar>
+							<filters>
+								<filter>
+									<artifact>*:*</artifact>
+									<excludes>
+										<exclude>META-INF/MANIFEST.MF</exclude>
+									<exclude>META-INF/*.SF</exclude>
+										<exclude>META-INF/*.DSA</exclude>
+										<exclude>META-INF/*.RSA</exclude>
+										<exclude>META-INF/LICENSE*</exclude>
+										<exclude>META-INF/NOTICE*</exclude>
+										<exclude>META-INF/maven/**</exclude>
+										<exclude>META-INF/versions/**</exclude>
+										<exclude>module-info.java</exclude>
+										<exclude>**/module-info.java</exclude>
+									</excludes>
+								</filter>
+							</filters>
 							<relocations>
 								<relocation>
 									<pattern>org.bstats</pattern>
 									<shadedPattern>me.hsgamer.extrastorage.lib.bstats</shadedPattern>
 								</relocation>
 								<relocation>
-									<pattern>io.github.projectunified.uniitem</pattern>
-									<shadedPattern>me.hsgamer.extrastorage.lib.uniitem</shadedPattern>
-								</relocation>
-								<relocation>
-									<pattern>io.github.projectunified.minelib</pattern>
-									<shadedPattern>me.hsgamer.extrastorage.lib.minelib</shadedPattern>
-								</relocation>
-								<relocation>
-									<pattern>io.github.projectunified.craftitem</pattern>
-									<shadedPattern>me.hsgamer.extrastorage.lib.craftitem</shadedPattern>
+									<pattern>io.github.projectunified</pattern>
+									<shadedPattern>me.hsgamer.extrastorage.lib.projectunified</shadedPattern>
 								</relocation>
 								<relocation>
 									<pattern>me.hsgamer.hscore</pattern>
@@ -80,7 +95,10 @@
 									<pattern>me.hsgamer.topper</pattern>
 									<shadedPattern>me.hsgamer.extrastorage.lib.topper</shadedPattern>
 								</relocation>
-
+								<relocation>
+									<pattern>com.cryptomorin.xseries</pattern>
+									<shadedPattern>me.hsgamer.extrastorage.lib.xseries</shadedPattern>
+								</relocation>
 							</relocations>
 							<!-- Disable PaperMC's PluginRemapper -->
 							<transformers>
@@ -102,19 +120,19 @@
 			</resource>
 		</resources>
 	</build>
-	
+
 	<repositories>
+		<repository>
+			<id>central</id>
+			<url>https://repo.maven.apache.org/maven2</url>
+		</repository>
 		<repository>
 			<id>spigotmc-repo</id>
 			<url>https://hub.spigotmc.org/nexus/content/repositories/snapshots/</url>
 		</repository>
 		<repository>
-			<id>jitpack.io</id>
-			<url>https://jitpack.io</url>
-		</repository>
-		<repository>
-			<id>techscode</id>
-			<url>https://repo.techscode.com/repository/techscode-apis/</url>
+			<id>codemc-creatorfromhell</id>
+			<url>https://repo.codemc.io/repository/creatorfromhell/</url>
 		</repository>
 		<repository>
 			<id>placeholderapi</id>
@@ -130,14 +148,54 @@
 		</repository>
 		<repository>
 			<id>songoda-plugins</id>
-			<url>https://repo.songoda.com/repository/minecraft-plugins/</url>
+			<url>https://repo.songoda-reborn.com/repository/maven-public/</url>
 		</repository>
 		<repository>
-			<id>nightexpress-releases</id>
-			<url>https://repo.nightexpressdev.com/releases</url>
+			<id>jitpack.io</id>
+			<url>https://jitpack.io</url>
 		</repository>
 	</repositories>
-	
+
+	<dependencyManagement>
+		<dependencies>
+			<dependency>
+				<groupId>io.github.projectunified</groupId>
+				<artifactId>faststats-bom</artifactId>
+				<version>0.6.0</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<dependency>
+				<groupId>io.github.projectunified</groupId>
+				<artifactId>craftcommand-bom</artifactId>
+				<version>0.14.0</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<dependency>
+				<groupId>io.github.projectunified</groupId>
+				<artifactId>craftconfig-bom</artifactId>
+				<version>0.4.1</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<dependency>
+				<groupId>io.github.projectunified</groupId>
+				<artifactId>minelib-bom</artifactId>
+				<version>2.0.1</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<dependency>
+				<groupId>me.hsgamer</groupId>
+				<artifactId>hscore-bom</artifactId>
+				<version>4.11.0</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
+
 	<dependencies>
 		<dependency>
 			<groupId>org.spigotmc</groupId>
@@ -145,6 +203,7 @@
 			<version>${spigot.version}</version>
 			<scope>provided</scope>
 		</dependency>
+
 		<dependency>
 			<groupId>org.bstats</groupId>
 			<artifactId>bstats-bukkit</artifactId>
@@ -152,28 +211,49 @@
 			<scope>compile</scope>
 		</dependency>
 		<dependency>
-			<groupId>com.arcaniax</groupId>
-			<artifactId>HeadDatabase-API</artifactId>
-			<version>${headdatabase.version}</version>
-			<scope>provided</scope>
-			<exclusions>
-				<exclusion>
-					<groupId>*</groupId>
-					<artifactId>*</artifactId>
-				</exclusion>
-			</exclusions>
+			<groupId>io.github.projectunified</groupId>
+			<artifactId>faststats-core</artifactId>
 		</dependency>
 		<dependency>
-			<groupId>com.github.MilkBowl</groupId>
-			<artifactId>VaultAPI</artifactId>
+			<groupId>io.github.projectunified</groupId>
+			<artifactId>faststats-gson</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.github.projectunified</groupId>
+			<artifactId>faststats-net</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.github.projectunified</groupId>
+			<artifactId>faststats-bukkit</artifactId>
+		</dependency>
+
+		<dependency>
+			<groupId>io.github.projectunified</groupId>
+			<artifactId>craftcommand-annotations</artifactId>
+			<scope>provided</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.github.projectunified</groupId>
+			<artifactId>craftcommand-bukkit-annotations</artifactId>
+			<scope>provided</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.github.projectunified</groupId>
+			<artifactId>craftcommand-bukkit-runtime</artifactId>
+		</dependency>
+
+
+		<dependency>
+			<groupId>com.github.cryptomorin</groupId>
+			<artifactId>XSeries</artifactId>
+			<version>14.0.0</version>
+		</dependency>
+
+		<dependency>
+			<groupId>net.milkbowl.vault</groupId>
+			<artifactId>VaultUnlockedAPI</artifactId>
 			<version>${vault.version}</version>
 			<scope>provided</scope>
-			<exclusions>
-				<exclusion>
-					<groupId>*</groupId>
-					<artifactId>*</artifactId>
-				</exclusion>
-			</exclusions>
 		</dependency>
 		<dependency>
 			<groupId>me.aov</groupId>
@@ -200,7 +280,7 @@
 			<scope>provided</scope>
 		</dependency>
 		<dependency>
-			<groupId>com.craftaro</groupId>
+			<groupId>com.songoda</groupId>
 			<artifactId>UltimateStacker-API</artifactId>
 			<version>${ultimatestacker.version}</version>
 			<scope>provided</scope>
@@ -220,18 +300,7 @@
 
 		<dependency>
 			<groupId>me.hsgamer</groupId>
-			<artifactId>hscore-database-client-java</artifactId>
-			<version>${core.version}</version>
-		</dependency>
-		<dependency>
-			<groupId>me.hsgamer</groupId>
-			<artifactId>hscore-bukkit-utils</artifactId>
-			<version>${core.version}</version>
-		</dependency>
-		<dependency>
-			<groupId>me.hsgamer</groupId>
 			<artifactId>hscore-license-polymart</artifactId>
-			<version>${core.version}</version>
 			<exclusions>
 				<exclusion>
 					<groupId>com.google.code.gson</groupId>
@@ -242,7 +311,6 @@
 		<dependency>
 			<groupId>me.hsgamer</groupId>
 			<artifactId>hscore-license-spigotmc</artifactId>
-			<version>${core.version}</version>
 			<exclusions>
 				<exclusion>
 					<groupId>com.google.code.gson</groupId>
@@ -253,7 +321,30 @@
 		<dependency>
 			<groupId>me.hsgamer</groupId>
 			<artifactId>hscore-license-template</artifactId>
-			<version>${core.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>me.hsgamer</groupId>
+			<artifactId>hscore-bukkit-action-builder</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>me.hsgamer</groupId>
+			<artifactId>hscore-bukkit-variable</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>me.hsgamer</groupId>
+			<artifactId>hscore-gson</artifactId>
+			<exclusions>
+				<exclusion>
+					<groupId>*</groupId>
+					<artifactId>*</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+
+		<dependency>
+			<groupId>io.github.projectunified</groupId>
+			<artifactId>craftdatabase-client-java</artifactId>
+			<version>${craftdatabase.version}</version>
 		</dependency>
 
 		<dependency>
@@ -279,16 +370,25 @@
 
 		<dependency>
 			<groupId>io.github.projectunified</groupId>
-			<artifactId>minelib-scheduler-global</artifactId>
-			<version>${minelib.version}</version>
+			<artifactId>minelib-spigot-scheduler-global</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>io.github.projectunified</groupId>
-			<artifactId>minelib-scheduler-async</artifactId>
-			<version>${minelib.version}</version>
+			<artifactId>minelib-spigot-scheduler-async</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.github.projectunified</groupId>
+			<artifactId>minelib-spigot-scheduler-location</artifactId>
 		</dependency>
 
-
+		<dependency>
+			<groupId>io.github.projectunified</groupId>
+			<artifactId>minelib-spigot-plugin-base</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.github.projectunified</groupId>
+			<artifactId>minelib-spigot-plugin-permission</artifactId>
+		</dependency>
 
 		<dependency>
 			<groupId>io.github.projectunified</groupId>
@@ -305,28 +405,44 @@
 			<artifactId>craftitem-spigot-skull</artifactId>
 			<version>${craftitem.version}</version>
 		</dependency>
+
 		<dependency>
 			<groupId>io.github.projectunified</groupId>
-			<artifactId>craftitem-spigot-skull-handler</artifactId>
-			<version>${craftitem.version}</version>
+			<artifactId>craftux-spigot</artifactId>
+			<version>${craftux.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>io.github.projectunified</groupId>
-			<artifactId>craftitem-spigot-core</artifactId>
-			<version>${craftitem.version}</version>
+			<artifactId>craftux-mask</artifactId>
+			<version>${craftux.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>io.github.projectunified</groupId>
-			<artifactId>craftitem-core</artifactId>
-			<version>${craftitem.version}</version>
+			<artifactId>craftux-simple</artifactId>
+			<version>${craftux.version}</version>
 		</dependency>
+
+		<dependency>
+			<groupId>io.github.projectunified</groupId>
+			<artifactId>map-template</artifactId>
+			<version>${maptemplate.version}</version>
+		</dependency>
+
+		<dependency>
+			<groupId>io.github.projectunified</groupId>
+			<artifactId>craftconfig-proxy</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.github.projectunified</groupId>
+			<artifactId>craftconfig-bukkit</artifactId>
+		</dependency>
+
 		<dependency>
 			<groupId>org.jetbrains</groupId>
 			<artifactId>annotations</artifactId>
 			<version>16.0.1</version>
+			<scope>provided</scope>
 		</dependency>
-
-
 	</dependencies>
 	
 </project>

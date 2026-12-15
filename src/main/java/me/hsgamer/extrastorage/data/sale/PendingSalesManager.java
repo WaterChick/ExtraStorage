@@ -1,37 +1,56 @@
 package me.hsgamer.extrastorage.data.sale;
 
-import org.bukkit.plugin.Plugin;
-import org.bukkit.scheduler.BukkitTask;
+import io.github.projectunified.minelib.scheduler.Task;
+import io.github.projectunified.minelib.spigot.plugin.base.Loadable;
+import io.github.projectunified.minelib.spigot.scheduler.global.GlobalScheduler;
+import me.hsgamer.extrastorage.ExtraStorage;
+import me.hsgamer.extrastorage.api.component.Reloadable;
+import me.hsgamer.extrastorage.config.SettingConfig;
 
-import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-public final class PendingSalesManager {
+public final class PendingSalesManager implements Loadable, Reloadable {
 
+    private final ExtraStorage plugin;
     private final Map<String, PendingSale> pendingSales = new ConcurrentHashMap<>();
-    private final long timeoutMs;
-    private BukkitTask cleanupTask;
+    private volatile long timeoutMs;
+    private Task cleanupTask;
 
-    public PendingSalesManager(long timeoutSeconds) {
-        this.timeoutMs = timeoutSeconds * 1000L;
-    }
-
-    public void startCleanup(Plugin plugin, long cleanupIntervalSeconds) {
-        this.cleanupTask = plugin.getServer().getScheduler().runTaskTimer(plugin, this::cleanupExpired, cleanupIntervalSeconds * 20L, cleanupIntervalSeconds * 20L);
-    }
-
-    public void stop() {
-        if (cleanupTask != null) {
-            cleanupTask.cancel();
-            cleanupTask = null;
-        }
-        pendingSales.clear();
+    public PendingSalesManager(ExtraStorage plugin) {
+        this.plugin = plugin;
     }
 
     private static String makeKey(UUID playerUUID, String itemKey) {
         return playerUUID.toString() + ":" + itemKey;
+    }
+
+    @Override
+    public void enable() {
+        reload();
+    }
+
+    @Override
+    public void reload() {
+        stopCleanup();
+        SettingConfig.SellConfig config = plugin.get(SettingConfig.class).sell();
+        this.timeoutMs = config.confirmTimeout() * 1000L;
+        long intervalTicks = Math.max(1L, config.cleanupInterval()) * 20L;
+        this.cleanupTask = GlobalScheduler.get(plugin).runTimer((Runnable) this::cleanupExpired, intervalTicks, intervalTicks);
+    }
+
+    @Override
+    public void disable() {
+        stopCleanup();
+        pendingSales.clear();
+    }
+
+    private void stopCleanup() {
+        if (cleanupTask != null) {
+            cleanupTask.cancel();
+            cleanupTask = null;
+        }
     }
 
     public boolean isPending(UUID playerUUID, String itemKey) {
@@ -66,11 +85,6 @@ public final class PendingSalesManager {
     }
 
     private void cleanupExpired() {
-        Iterator<Map.Entry<String, PendingSale>> it = pendingSales.entrySet().iterator();
-        while (it.hasNext()) {
-            if (it.next().getValue().isExpired(timeoutMs)) {
-                it.remove();
-            }
-        }
+        pendingSales.values().removeIf(sale -> sale.isExpired(timeoutMs));
     }
 }

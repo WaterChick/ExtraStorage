@@ -3,6 +3,7 @@ package me.hsgamer.extrastorage.data.stub;
 import me.hsgamer.extrastorage.ExtraStorage;
 import me.hsgamer.extrastorage.api.item.Item;
 import me.hsgamer.extrastorage.api.storage.Storage;
+import me.hsgamer.extrastorage.config.SettingConfig;
 import me.hsgamer.extrastorage.data.Constants;
 import me.hsgamer.extrastorage.data.user.ItemImpl;
 import me.hsgamer.extrastorage.util.Digital;
@@ -32,7 +33,7 @@ public class StubStorage implements Storage {
     @Override
     public long getSpace() {
         long space = user.entry.getValue().space;
-        if ((instance.getSetting().getMaxSpace() == -1) || user.hasPermission(Constants.STORAGE_UNLIMITED_PERMISSION) || (space < 0))
+        if ((instance.get(SettingConfig.class).maxSpace() == -1) || user.hasPermission(Constants.STORAGE_UNLIMITED_PERMISSION) || (space < 0))
             return -1;
         return Digital.getBetween(0, Long.MAX_VALUE, space);
     }
@@ -121,11 +122,8 @@ public class StubStorage implements Storage {
     @Override
     public Optional<Item> getItem(Object key) {
         String validKey = ItemUtil.toMaterialKey(key);
-        return user.entry.getValue().items.entrySet()
-                .stream()
-                .filter(entry -> entry.getKey().equals(validKey))
-                .findFirst()
-                .map(entry -> new StubItem(this, entry.getKey()));
+        ItemImpl item = user.entry.getValue().items.get(validKey);
+        return item != null ? Optional.of(new StubItem(this, validKey)) : Optional.empty();
     }
 
     @Override

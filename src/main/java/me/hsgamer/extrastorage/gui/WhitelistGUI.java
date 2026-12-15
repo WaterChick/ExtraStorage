@@ -1,0 +1,161 @@
+package me.hsgamer.extrastorage.gui;
+
+import io.github.projectunified.craftux.common.Button;
+import io.github.projectunified.craftux.mask.ButtonPaginatedMask;
+import io.github.projectunified.craftux.spigot.SpigotInventoryUI;
+import me.hsgamer.extrastorage.ExtraStorage;
+import me.hsgamer.extrastorage.api.item.Item;
+import me.hsgamer.extrastorage.api.storage.Storage;
+import me.hsgamer.extrastorage.api.user.User;
+import me.hsgamer.extrastorage.config.MessageConfig;
+import me.hsgamer.extrastorage.config.SettingConfig;
+import me.hsgamer.extrastorage.data.Constants;
+import me.hsgamer.extrastorage.gui.base.BaseGUI;
+import me.hsgamer.extrastorage.gui.config.WhitelistGuiConfig;
+import me.hsgamer.extrastorage.gui.item.GUIItemModifier;
+import me.hsgamer.extrastorage.manager.UserManager;
+import me.hsgamer.extrastorage.util.ItemUtil;
+import me.hsgamer.extrastorage.util.Utils;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.inventory.ItemStack;
+
+import java.util.*;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
+
+public class WhitelistGUI extends BaseGUI<WhitelistGUI.SortType, WhitelistGuiConfig, WhitelistGUI.WhitelistData> {
+    public WhitelistGUI(ExtraStorage plugin) {
+        super(plugin, "gui/whitelist.yml", WhitelistGuiConfig.class, SortType.class);
+    }
+
+    public void openFor(Player player) {
+        sessions.computeIfAbsent(player.getUniqueId(), WhitelistData::new);
+        SpigotInventoryUI inv = getInventory(player);
+        inv.update();
+        inv.open();
+    }
+
+    @Override
+    protected void onBottomInventoryClick(InventoryClickEvent event) {
+        Player player = (Player) event.getWhoClicked();
+        WhitelistData data = sessions.get(player.getUniqueId());
+        if (data == null) return;
+
+        final ItemStack item = event.getCurrentItem();
+        if (ItemUtil.isAir(item)) return;
+
+        final String validKey = ItemUtil.toMaterialKey(item);
+        if (validKey.equals(Constants.INVALID)) {
+            player.sendMessage(Utils.formatMessage(plugin.get(MessageConfig.class).fail().invalidItem()));
+            return;
+        }
+        SettingConfig setting = plugin.get(SettingConfig.class);
+        if (setting.getNormalizedBlacklist().contains(validKey)) {
+            player.sendMessage(Utils.formatMessage(plugin.get(MessageConfig.class).fail().itemBlacklisted()));
+            return;
+        }
+        if (setting.getNormalizedWhitelist().contains(validKey)) {
+            player.sendMessage(Utils.formatMessage(plugin.get(MessageConfig.class).fail().itemAlreadyWhitelisted()));
+            return;
+        }
+
+        setting.addToWhitelist(validKey);
+        for (User user : plugin.get(UserManager.class).getUsers()) {
+            Storage storage = user.getStorage();
+            Optional<Item> optional = storage.getItem(validKey);
+            if (!optional.isPresent()) storage.addNewItem(validKey);
+        }
+
+        player.sendMessage(Utils.formatMessage(plugin.get(MessageConfig.class).success().itemAddedToWhitelist()).replaceAll(Utils.getRegex("item"), setting.getNameFormatted(validKey, true)));
+
+        updateInventory(player.getUniqueId());
+    }
+
+    @Override
+    protected void buildMask() {
+        processDecorateItems();
+
+        ButtonPaginatedMask repMask = createRepresentItemsMask(uuid -> {
+            WhitelistData d = sessions.get(uuid);
+            return d == null ? Collections.emptyList() : getRepresentItems(d, config.representItem());
+        });
+
+        WhitelistGuiConfig.WhitelistControlItemsConfig ctrl = config.controlItems();
+
+        addSortControls(
+                sortMap -> {
+                    putSortConfig(sortMap, SortType.NAME_NATURAL, ctrl.sortByName());
+                    putSortConfig(sortMap, SortType.NAME_REVERSE, ctrl.sortByName());
+                },
+                uuid -> sessions.get(uuid).sort, (uuid, s) -> sessions.get(uuid).sort = s,
+                uuid -> sessions.get(uuid).orderSort, (uuid, b) -> sessions.get(uuid).orderSort = b
+        );
+
+        addPageNav(repMask);
+    }
+
+    private List<Button> getRepresentItems(WhitelistData session, Map<String, Object> section) {
+        SettingConfig setting = plugin.get(SettingConfig.class);
+        GUIItemModifier displayModifier = GUIItemModifier.getDisplayItemModifier(section, true);
+        List<String> whitelist = new ArrayList<>(setting.getNormalizedWhitelist());
+
+        Comparator<String> comparator;
+        switch (session.sort) {
+            case NAME_REVERSE:
+                comparator = session.orderSort ? Comparator.reverseOrder() : Comparator.naturalOrder();
+                break;
+            case NAME_NATURAL:
+            default:
+                comparator = session.orderSort ? Comparator.naturalOrder() : Comparator.reverseOrder();
+                break;
+        }
+        whitelist.sort(comparator);
+
+        return whitelist.stream()
+                .map(key -> {
+                    io.github.projectunified.uniitem.api.Item item = ItemUtil.getItem(key);
+                    if (!item.isValid()) return null;
+                    ItemStack iStack = displayModifier.construct(item, key, UnaryOperator.identity());
+
+                    return (Button) (uuid, actionItem) -> {
+                        actionItem.setItem(iStack);
+                        actionItem.setAction(InventoryClickEvent.class, event -> {
+                            setting.removeFromWhitelist(key);
+
+                            for (User user : plugin.get(UserManager.class).getUsers()) {
+                                Storage storage = user.getStorage();
+                                Optional<Item> optional = storage.getItem(key);
+                                if (optional.isPresent()) storage.unfilter(key);
+                            }
+                            session.getPlayer().sendMessage(Utils.formatMessage(plugin.get(MessageConfig.class).success().itemRemovedFromWhitelist()).replaceAll(Utils.getRegex("item"), setting.getNameFormatted(key, true)));
+
+                            updateInventory(uuid);
+                        });
+                        return true;
+                    };
+                })
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+    }
+
+    public enum SortType {
+        NAME_NATURAL, NAME_REVERSE
+    }
+
+    public class WhitelistData {
+        private final UUID uuid;
+        public SortType sort;
+        public boolean orderSort = true;
+
+        private WhitelistData(UUID uuid) {
+            this.uuid = uuid;
+            this.sort = BaseGUI.getDefaultSort(config.settings(), SortType.class);
+        }
+
+        public Player getPlayer() {
+            return Bukkit.getPlayer(uuid);
+        }
+    }
+}

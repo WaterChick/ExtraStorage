@@ -2,6 +2,7 @@ package me.hsgamer.extrastorage.api;
 
 import me.hsgamer.extrastorage.ExtraStorage;
 import me.hsgamer.extrastorage.api.user.User;
+import me.hsgamer.extrastorage.manager.UserManager;
 import org.bukkit.OfflinePlayer;
 
 import java.util.UUID;
@@ -21,7 +22,7 @@ public final class StorageAPI {
     }
 
     public User getUser(UUID uuid) {
-        return main.getUserManager().getUser(uuid);
+        return main.get(UserManager.class).getUser(uuid);
     }
 
     public User getUser(OfflinePlayer player) {
