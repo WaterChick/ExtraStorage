@@ -8,6 +8,7 @@ depend: [Vault]
 softdepend:
   - PlaceholderAPI
   - SellGUI
+  - Nexo
   - WildStacker
   - UltimateStacker
   - RoseStacker

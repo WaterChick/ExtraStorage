@@ -24,6 +24,7 @@
 		<placeholderapi.version>2.12.3</placeholderapi.version>
 		<wildstacker.version>2026.2</wildstacker.version>
 		<ultimatestacker.version>5.0.0-SNAPSHOT</ultimatestacker.version>
+		<nexo.version>1.31.0</nexo.version>
 		<rosestacker.version>1.5.42</rosestacker.version>
 		<uniitem.version>2.7.2</uniitem.version>
 		<craftitem.version>1.6.2</craftitem.version>
@@ -145,6 +146,10 @@
 		<repository>
 			<id>rosewood-repo</id>
 			<url>https://repo.rosewooddev.io/repository/public/</url>
+		</repository>
+		<repository>
+			<id>nexo-repo</id>
+			<url>https://repo.nexomc.com/releases/</url>
 		</repository>
 		<repository>
 			<id>songoda-plugins</id>
@@ -290,6 +295,18 @@
 			<artifactId>rosestacker</artifactId>
 			<version>${rosestacker.version}</version>
 			<scope>provided</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.nexomc</groupId>
+			<artifactId>nexo</artifactId>
+			<version>${nexo.version}</version>
+			<scope>provided</scope>
+			<exclusions>
+				<exclusion>
+					<groupId>*</groupId>
+					<artifactId>*</artifactId>
+				</exclusion>
+			</exclusions>
 		</dependency>
 
 		<dependency>

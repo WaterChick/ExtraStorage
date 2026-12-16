@@ -5,13 +5,17 @@ import me.hsgamer.extrastorage.Debug;
 import me.hsgamer.extrastorage.ExtraStorage;
 import me.hsgamer.extrastorage.api.storage.Storage;
 import me.hsgamer.extrastorage.config.SettingConfig;
+import me.hsgamer.extrastorage.hook.nexo.NexoHook;
 import me.hsgamer.extrastorage.manager.CacheManager;
+import me.hsgamer.extrastorage.manager.HookManager;
 import me.hsgamer.extrastorage.manager.UserManager;
-import me.hsgamer.extrastorage.util.CompatItemUtil;
 import me.hsgamer.extrastorage.util.ItemUtil;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.Block;
+import org.bukkit.block.data.Ageable;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -21,25 +25,23 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 
 /**
- * Stores the crops that are put directly into the inventory by a right-click harvest (e.g. Nexo's harvesting mechanic).
+ * Stores the crops harvested by Nexo's harvesting mechanic.
  * <p>
- * The harvest runs inside {@link PlayerInteractEvent} and calls {@link BlockBreakEvent} for each crop before giving
- * the drops, so the inventory is compared between the first break and the end of the interaction.
+ * Nexo harvests inside {@link PlayerInteractEvent}. For each crop, it calls {@link BlockBreakEvent} and then gives the
+ * drops to the inventory, unless {@link BlockBreakEvent#isDropItems()} is false. So the drops are stored in the break
+ * event and Nexo is told not to give them, which means they never go through the inventory.
+ * <p>
  * Nexo calls the break event since 1.31.0, older versions are not supported.
  */
 public class HarvestListener implements Loadable, Listener {
-    // names, because some of them do not exist on older versions
-    private static final Set<String> CROP_DROPS = new HashSet<>(Arrays.asList(
-            "WHEAT", "WHEAT_SEEDS", "CARROT", "POTATO", "POISONOUS_POTATO", "BEETROOT", "BEETROOT_SEEDS",
-            "NETHER_WART", "COCOA_BEANS", "SWEET_BERRIES"
-    ));
-
     private final ExtraStorage instance;
     private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
 
@@ -47,17 +49,28 @@ public class HarvestListener implements Loadable, Listener {
         this.instance = instance;
     }
 
-    private static Map<Material, Integer> countCrops(Player player) {
-        Map<Material, Integer> count = new EnumMap<>(Material.class);
-        for (ItemStack stack : CompatItemUtil.getStorageContents(player.getInventory())) {
-            if (ItemUtil.isAir(stack) || stack.hasItemMeta() || !CROP_DROPS.contains(stack.getType().name())) continue;
-            count.merge(stack.getType(), stack.getAmount(), Integer::sum);
+    /**
+     * Get the same drops as Nexo would give
+     */
+    private static List<ItemStack> getDrops(Block block, Player player, Session session) {
+        if (session.withFortune) return new ArrayList<>(block.getDrops(session.tool, player));
+        switch (block.getType()) {
+            case WHEAT:
+                return new ArrayList<>(Arrays.asList(new ItemStack(Material.WHEAT), new ItemStack(Material.WHEAT_SEEDS)));
+            case BEETROOTS:
+                return new ArrayList<>(Arrays.asList(new ItemStack(Material.BEETROOT), new ItemStack(Material.BEETROOT_SEEDS)));
+            default:
+                return new ArrayList<>(block.getDrops());
         }
-        return count;
+    }
+
+    private static void give(Player player, ItemStack item, Location location) {
+        player.getInventory().addItem(item).values().forEach(left -> player.getWorld().dropItemNaturally(location, left));
     }
 
     @Override
     public void enable() {
+        if (!instance.get(HookManager.class).getNexoHook().isAvailable()) return;
         Bukkit.getPluginManager().registerEvents(this, instance);
     }
 
@@ -69,25 +82,74 @@ public class HarvestListener implements Loadable, Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInteractStart(PlayerInteractEvent event) {
-        if (event.getAction() != Action.RIGHT_CLICK_BLOCK) return;
-        SettingConfig setting = instance.get(SettingConfig.class);
-        // the harvested items are only given when they fit into the inventory
-        if (!setting.autoStoreItem() || setting.onlyStoreWhenInvFull()) return;
+        if (event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getHand() != EquipmentSlot.HAND) return;
+        if (!instance.get(SettingConfig.class).autoStoreItem()) return;
 
         Player player = event.getPlayer();
         GameMode gameMode = player.getGameMode();
         if (gameMode == GameMode.CREATIVE || gameMode == GameMode.SPECTATOR) return;
         if (instance.get(CacheManager.class).isBlacklistedWorld(player.getWorld())) return;
 
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        NexoHook nexoHook = instance.get(HookManager.class).getNexoHook();
+        if (ItemUtil.isAir(tool) || !nexoHook.isHarvestingItem(tool)) return;
+
         // a protection check may call another interaction inside this one, so the first one is kept
-        sessions.putIfAbsent(player.getUniqueId(), new Session(event));
+        sessions.putIfAbsent(player.getUniqueId(), new Session(event, tool, nexoHook.isHarvestingWithFortune(tool)));
     }
 
+    // MONITOR, because the event must not be cancelled anymore after the drops are stored
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
         Player player = event.getPlayer();
         Session session = sessions.get(player.getUniqueId());
-        if (session != null && session.before == null) session.before = countCrops(player);
+        if (session == null || !event.isDropItems()) return;
+
+        Block block = event.getBlock();
+        if (!(block.getBlockData() instanceof Ageable)) return;
+
+        CacheManager cacheManager = instance.get(CacheManager.class);
+        boolean limitWhitelist = instance.get(SettingConfig.class).limitWhitelist();
+        Storage storage = instance.get(UserManager.class).getUser(player).getStorage();
+
+        List<ItemStack> drops = getDrops(block, player, session);
+        int stored = storage.consumeStack(drops,
+                stack -> {
+                    String key = ItemUtil.toMaterialKey(stack);
+                    return !cacheManager.getBlacklist().contains(key)
+                            && (!limitWhitelist || cacheManager.getWhitelist().contains(key))
+                            && storage.canStore(stack)
+                            && ItemUtil.canStore(player, stack);
+                },
+                null,
+                (item, amount) -> session.stored.merge(item.getKey(), amount, Integer::sum),
+                -1);
+        // nothing is taken, so Nexo can give the drops by itself
+        if (stored <= 0) return;
+
+        event.setDropItems(false);
+        // only what is not stored is left in the list
+        Location location = block.getLocation().add(0.5, 0.5, 0.5);
+        for (ItemStack left : drops) {
+            if (!ItemUtil.isAir(left)) give(player, left, location);
+        }
+    }
+
+    // not ignoring cancelled events, the session must always be closed
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInteractEnd(PlayerInteractEvent event) {
+        Player player = event.getPlayer();
+        Session session = sessions.get(player.getUniqueId());
+        if (session == null || session.event != event) return;
+        sessions.remove(player.getUniqueId());
+        if (session.stored.isEmpty()) return;
+
+        Debug.log("[HARVEST] " + player.getName() + " stored " + session.stored);
+
+        // notify once with the total, not for every crop
+        Storage storage = instance.get(UserManager.class).getUser(player).getStorage();
+        BiConsumer<me.hsgamer.extrastorage.api.item.Item, Integer> notifier = ListenerUtil.getStoredNotifier(player);
+        session.stored.forEach((key, amount) -> storage.getItem(key).ifPresent(item -> notifier.accept(item, amount)));
     }
 
     @EventHandler
@@ -95,47 +157,16 @@ public class HarvestListener implements Loadable, Listener {
         sessions.remove(event.getPlayer().getUniqueId());
     }
 
-    // not ignoring cancelled events, the state must always be cleaned up
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onInteractEnd(PlayerInteractEvent event) {
-        Player player = event.getPlayer();
-        Session session = sessions.get(player.getUniqueId());
-        if (session == null || session.event != event) return;
-        sessions.remove(player.getUniqueId());
-        if (session.before == null) return;
-
-        CacheManager cacheManager = instance.get(CacheManager.class);
-        boolean limitWhitelist = instance.get(SettingConfig.class).limitWhitelist();
-        Storage storage = instance.get(UserManager.class).getUser(player).getStorage();
-
-        countCrops(player).forEach((material, amount) -> {
-            int gained = amount - session.before.getOrDefault(material, 0);
-            if (gained <= 0) return;
-
-            ItemStack item = new ItemStack(material, gained);
-            String key = ItemUtil.toMaterialKey(item);
-            boolean allowed = !cacheManager.getBlacklist().contains(key)
-                    && (!limitWhitelist || cacheManager.getWhitelist().contains(key));
-            boolean canStore = storage.canStore(key);
-            Debug.log("[HARVEST] " + player.getName() + " harvested " + gained + "x " + key
-                    + ", allowed: " + allowed + ", in filter: " + canStore);
-            if (!allowed || !canStore) return;
-
-            // what does not fit into the storage simply stays in the inventory
-            int stored = storage.consumeStack(key, gained, residual -> {
-            }, () -> {
-            }, ListenerUtil.getStoredNotifier(player));
-            if (stored > 0) player.getInventory().removeItem(new ItemStack(material, stored));
-        });
-    }
-
     private static final class Session {
         private final PlayerInteractEvent event;
-        // null until the first crop is broken
-        private Map<Material, Integer> before;
+        private final ItemStack tool;
+        private final boolean withFortune;
+        private final Map<String, Integer> stored = new LinkedHashMap<>();
 
-        private Session(PlayerInteractEvent event) {
+        private Session(PlayerInteractEvent event, ItemStack tool, boolean withFortune) {
             this.event = event;
+            this.tool = tool;
+            this.withFortune = withFortune;
         }
     }
 }
