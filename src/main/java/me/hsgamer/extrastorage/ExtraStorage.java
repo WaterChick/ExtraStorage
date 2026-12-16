@@ -12,6 +12,7 @@ import me.hsgamer.extrastorage.data.log.Log;
 import me.hsgamer.extrastorage.data.sale.PendingSalesManager;
 import me.hsgamer.extrastorage.gui.*;
 import me.hsgamer.extrastorage.listener.DropListener;
+import me.hsgamer.extrastorage.listener.HarvestListener;
 import me.hsgamer.extrastorage.listener.InventoryUIListener;
 import me.hsgamer.extrastorage.listener.PickupListener;
 import me.hsgamer.extrastorage.listener.PlayerListener;
@@ -76,6 +77,7 @@ public final class ExtraStorage extends BasePlugin {
                 new InventoryUIListener(this),
                 new PlayerListener(this),
                 new DropListener(this),
+                new HarvestListener(this),
                 new PickupListener(this),
 
                 // Commands
