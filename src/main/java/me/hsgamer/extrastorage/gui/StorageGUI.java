@@ -11,16 +11,22 @@ import me.hsgamer.extrastorage.config.MessageConfig;
 import me.hsgamer.extrastorage.config.SettingConfig;
 import me.hsgamer.extrastorage.data.Constants;
 import me.hsgamer.extrastorage.data.log.Log;
+import me.hsgamer.extrastorage.data.sale.PendingSale;
+import me.hsgamer.extrastorage.data.sale.PendingSalesManager;
 import me.hsgamer.extrastorage.gui.base.BaseGUI;
 import me.hsgamer.extrastorage.gui.config.StorageGuiConfig;
 import me.hsgamer.extrastorage.gui.item.GUIItemModifier;
+import me.hsgamer.extrastorage.hook.sellgui.SellGUIHook;
+import me.hsgamer.extrastorage.manager.HookManager;
 import me.hsgamer.extrastorage.manager.UserManager;
 import me.hsgamer.extrastorage.util.*;
+import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.RegisteredServiceProvider;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -134,6 +140,12 @@ public class StorageGUI extends BaseGUI<StorageGUI.SortType, StorageGuiConfig, S
                             if (ItemUtil.isAir(clicked)) return;
 
                             final ClickType click = event.getClick();
+                            if (click == ClickType.DROP || click == ClickType.CONTROL_DROP) {
+                                event.setCancelled(true);
+                                handleSell(player, session, item);
+                                return;
+                            }
+
                             if (click == ClickType.SHIFT_RIGHT) {
                                 if (session.storage.isMaxSpace()) {
                                     player.sendMessage(Utils.formatMessage(plugin.get(MessageConfig.class).fail().storageIsFull()));
@@ -212,6 +224,63 @@ public class StorageGUI extends BaseGUI<StorageGUI.SortType, StorageGuiConfig, S
                     };
                 })
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * Sells the whole stored amount of the item through SellGUI.
+     * The first drop click marks the sale as pending, the second one confirms it.
+     */
+    private void handleSell(Player player, StorageData session, Item item) {
+        if (!player.isOp() && !player.hasPermission(Constants.PLAYER_SELL_PERMISSION)) return;
+
+        SellGUIHook sellHook = plugin.get(HookManager.class).getSellGUIHook();
+        if (!sellHook.isAvailable()) return;
+
+        PendingSalesManager pendingManager = plugin.get(PendingSalesManager.class);
+        UUID uuid = player.getUniqueId();
+        String itemKey = item.getKey();
+        int sellAmount = ItemUtil.toItemAmount(item.getQuantity());
+        if (sellAmount <= 0) return;
+
+        ItemStack priceCheckItem = item.getItem();
+        priceCheckItem.setAmount(1);
+
+        if (!pendingManager.isPending(uuid, itemKey)) {
+            pendingManager.addPending(uuid, itemKey, sellAmount, sellHook.getPrice(priceCheckItem, player));
+            updateInventory(uuid);
+            return;
+        }
+
+        PendingSale sale = pendingManager.confirmAndRemove(uuid, itemKey);
+        if (sale == null) return;
+
+        Optional<Item> storageItem = session.storage.getItem(itemKey);
+        if (!storageItem.isPresent() || storageItem.get().getQuantity() < sale.getAmount()) return;
+
+        double totalPrice = sellHook.getPrice(priceCheckItem, player) * sale.getAmount();
+        if (totalPrice > 0) {
+            // Resolve the economy before taking the items, so they are not lost without a payment
+            RegisteredServiceProvider<Economy> rsp = Bukkit.getServicesManager().getRegistration(Economy.class);
+            if (rsp == null) return;
+
+            session.storage.subtract(itemKey, sale.getAmount());
+            rsp.getProvider().depositPlayer(player, totalPrice);
+            if (plugin.get(SettingConfig.class).log().sales()) {
+                plugin.get(Log.class).log(player, null, Log.Action.SELL, itemKey, sale.getAmount(), totalPrice);
+            }
+            sellHook.sendSoldMessage(player, totalPrice);
+        } else {
+            session.storage.subtract(itemKey, sale.getAmount());
+            player.sendMessage(Utils.colorize("&8[&2Server&8] &7Prodané itemy za &a$0.0&7."));
+        }
+
+        if (!session.partner.isOnline()) session.partner.save();
+        updateInventory(uuid);
+    }
+
+    @Override
+    protected void onInventoryClose(UUID uuid) {
+        plugin.get(PendingSalesManager.class).clearPlayer(uuid);
     }
 
     public enum SortType {

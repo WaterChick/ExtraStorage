@@ -4,31 +4,18 @@ import io.github.projectunified.minelib.spigot.plugin.base.Loadable;
 import me.hsgamer.extrastorage.ExtraStorage;
 import me.hsgamer.extrastorage.api.component.Reloadable;
 import me.hsgamer.extrastorage.config.SettingConfig;
-import me.hsgamer.extrastorage.hook.economy.*;
+import me.hsgamer.extrastorage.hook.nexo.NexoHook;
 import me.hsgamer.extrastorage.hook.placeholder.ESPlaceholder;
+import me.hsgamer.extrastorage.hook.sellgui.SellGUIHook;
 import me.hsgamer.extrastorage.util.SoundUtil;
 import org.bukkit.entity.Player;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 public class HookManager implements Loadable, Reloadable {
-    private static final Map<String, Function<ExtraStorage, EconomyProvider>> ECONOMY_PROVIDERS = new LinkedHashMap<>();
-
-    static {
-        ECONOMY_PROVIDERS.put("SHOPGUIPLUS", ShopGuiPlusHook::new);
-        ECONOMY_PROVIDERS.put("ECONOMYSHOPGUI", EconomyShopGuiHook::new);
-        ECONOMY_PROVIDERS.put("PLAYERPOINTS", PlayerPointsHook::new);
-        ECONOMY_PROVIDERS.put("TOKENMANAGER", TokenManagerHook::new);
-        ECONOMY_PROVIDERS.put("COINSENGINE", ExcellentEconomyHook::new);
-        ECONOMY_PROVIDERS.put("EXCELLENTECONOMY", ExcellentEconomyHook::new);
-        ECONOMY_PROVIDERS.put("VAULT", VaultHook::new);
-    }
-
     private final ExtraStorage plugin;
-    private EconomyProvider economyProvider;
+    private final SellGUIHook sellGUIHook = new SellGUIHook();
+    private final NexoHook nexoHook = new NexoHook();
     private Consumer<Player> pickupSoundPlayer;
     private ESPlaceholder placeholder;
 
@@ -39,6 +26,14 @@ public class HookManager implements Loadable, Reloadable {
     @Override
     public void enable() {
         reload();
+        sellGUIHook.init();
+        if (sellGUIHook.isAvailable()) {
+            plugin.getLogger().info("Hooked into SellGUI");
+        }
+        nexoHook.init();
+        if (nexoHook.isAvailable()) {
+            plugin.getLogger().info("Hooked into Nexo");
+        }
         if (plugin.getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             this.placeholder = new ESPlaceholder(plugin);
             if (placeholder.register()) {
@@ -60,23 +55,15 @@ public class HookManager implements Loadable, Reloadable {
     @Override
     public void reload() {
         SettingConfig setting = plugin.get(SettingConfig.class);
-        this.economyProvider = resolveEconomyProvider(setting);
         this.pickupSoundPlayer = SoundUtil.getSoundPlayer(setting.pickupSound());
     }
 
-    private EconomyProvider resolveEconomyProvider(SettingConfig setting) {
-        String provider = setting.economy().provider().toUpperCase();
-        EconomyProvider hook = ECONOMY_PROVIDERS.getOrDefault(provider, NoneEconomyHook::new).apply(plugin);
-        if (!hook.isHooked()) {
-            plugin.getLogger().warning("Economy provider '" + provider + "' not available. Selling is disabled.");
-            return new NoneEconomyHook(plugin);
-        }
-        plugin.getLogger().info("Using " + provider + " as economy provider.");
-        return hook;
+    public SellGUIHook getSellGUIHook() {
+        return sellGUIHook;
     }
 
-    public EconomyProvider getEconomyProvider() {
-        return economyProvider;
+    public NexoHook getNexoHook() {
+        return nexoHook;
     }
 
     public Consumer<Player> getPickupSoundPlayer() {

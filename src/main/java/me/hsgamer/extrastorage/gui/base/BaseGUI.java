@@ -30,6 +30,7 @@ import me.hsgamer.hscore.common.CollectionUtils;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
@@ -183,6 +184,11 @@ public abstract class BaseGUI<S extends Enum<S>, C extends GuiConfig, D> impleme
                 }
                 return super.onClick(event);
             }
+
+            @Override
+            protected void onClose(InventoryCloseEvent event) {
+                onInventoryClose(player.getUniqueId());
+            }
         };
         inv.setMask(mask);
         return inv;
@@ -199,6 +205,9 @@ public abstract class BaseGUI<S extends Enum<S>, C extends GuiConfig, D> impleme
     }
 
     protected void onBottomInventoryClick(InventoryClickEvent event) {
+    }
+
+    protected void onInventoryClose(UUID uuid) {
     }
 
     protected void updateInventory(UUID uuid) {

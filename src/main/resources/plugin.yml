@@ -4,15 +4,11 @@ main: me.hsgamer.extrastorage.ExtraStorage
 api-version: 1.13
 folia-supported: true
 authors: [ HSGamer, HyronicTeam ]
+depend: [Vault]
 softdepend:
-  - Vault
   - PlaceholderAPI
-  - ShopGUIPlus
-  - EconomyShopGUI
-  - EconomyShopGUI-Premium
-  - PlayerPoints
-  - TokenManager
-  - ExcellentEconomy
+  - SellGUI
+  - Nexo
   - WildStacker
   - UltimateStacker
   - RoseStacker

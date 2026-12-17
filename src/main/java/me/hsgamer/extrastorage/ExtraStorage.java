@@ -9,8 +9,10 @@ import me.hsgamer.extrastorage.config.MessageConfig;
 import me.hsgamer.extrastorage.config.SettingConfig;
 import me.hsgamer.extrastorage.data.Constants;
 import me.hsgamer.extrastorage.data.log.Log;
+import me.hsgamer.extrastorage.data.sale.PendingSalesManager;
 import me.hsgamer.extrastorage.gui.*;
 import me.hsgamer.extrastorage.listener.DropListener;
+import me.hsgamer.extrastorage.listener.HarvestListener;
 import me.hsgamer.extrastorage.listener.InventoryUIListener;
 import me.hsgamer.extrastorage.listener.PickupListener;
 import me.hsgamer.extrastorage.listener.PlayerListener;
@@ -53,7 +55,6 @@ public final class ExtraStorage extends BasePlugin {
                 ConfigGenerator.newInstance(MessageConfig.class, new BukkitConfig(this, "messages.yml")),
 
                 // Managers
-                new WorthManager(this),
                 new ActionManager(this),
                 new UserManager(this),
                 new Log(this),
@@ -64,6 +65,7 @@ public final class ExtraStorage extends BasePlugin {
                 // Hooks
                 new HookManager(this),
                 new CacheManager(this),
+                new PendingSalesManager(this),
 
                 // GUIs
                 new StorageGUI(this),
@@ -75,6 +77,7 @@ public final class ExtraStorage extends BasePlugin {
                 new InventoryUIListener(this),
                 new PlayerListener(this),
                 new DropListener(this),
+                new HarvestListener(this),
                 new PickupListener(this),
 
                 // Commands

@@ -27,8 +27,8 @@ public interface SettingConfig extends Reloadable {
     @ConfigPath(value = "Database", priority = 10)
     DatabaseConfig database();
 
-    @ConfigPath(value = "Economy", priority = 60)
-    EconomyConfig economy();
+    @ConfigPath(value = "Sell", priority = 60)
+    SellConfig sell();
 
     @ConfigPath(value = "Log", priority = 50)
     LogConfig log();
@@ -266,18 +266,18 @@ public interface SettingConfig extends Reloadable {
     }
 
     @ConfigNode
-    @Comment("Economy provider settings")
-    interface EconomyConfig {
-        @Comment(value = {"The economy provider used for selling items.", "* Available: Vault, PlayerPoints, TokenManager, UltraEconomy, CoinsEngine.", "You can also use one of these marketplaces: ShopGUIPlus and EconomyShopGUI", "(free or paid version). It will override the default price listed in worth.yml,", "so you don't need to configure that file."})
-        @ConfigPath(value = "Provider", priority = 0)
-        default String provider() {
-            return "Vault";
+    @Comment("Sell items via Q-drop in Storage GUI (requires SellGUI plugin)")
+    interface SellConfig {
+        @Comment("Seconds the player has to confirm the sale (second Q-drop):")
+        @ConfigPath(value = "ConfirmTimeout", priority = 0)
+        default long confirmTimeout() {
+            return 10;
         }
 
-        @Comment(value = {"When using UltraEconomy or CoinsEngine you may use a different currency.", "Leave it blank to use the default currency."})
-        @ConfigPath(value = "Currency", priority = 10)
-        default String currency() {
-            return "";
+        @Comment("Seconds between cleanup of expired pending sales:")
+        @ConfigPath(value = "CleanupInterval", priority = 10)
+        default long cleanupInterval() {
+            return 30;
         }
     }
 

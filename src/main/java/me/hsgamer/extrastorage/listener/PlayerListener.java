@@ -1,6 +1,7 @@
 package me.hsgamer.extrastorage.listener;
 
 import me.hsgamer.extrastorage.ExtraStorage;
+import me.hsgamer.extrastorage.data.sale.PendingSalesManager;
 import me.hsgamer.extrastorage.manager.UserManager;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -29,6 +30,7 @@ public final class PlayerListener implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
         UUID uuid = player.getUniqueId();
+        instance.get(PendingSalesManager.class).clearPlayer(uuid);
         instance.get(UserManager.class).save(uuid);
     }
 
