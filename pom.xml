@@ -6,7 +6,7 @@
 	
 	<groupId>me.hsgamer</groupId>
 	<artifactId>ExtraStorage</artifactId>
-	<version>3.16.3</version>
+	<version>3.16.4</version>
 	<packaging>jar</packaging>
 
 	<name>ExtraStorage</name>
@@ -70,7 +70,7 @@
 									<artifact>*:*</artifact>
 									<excludes>
 										<exclude>META-INF/MANIFEST.MF</exclude>
-									<exclude>META-INF/*.SF</exclude>
+										<exclude>META-INF/*.SF</exclude>
 										<exclude>META-INF/*.DSA</exclude>
 										<exclude>META-INF/*.RSA</exclude>
 										<exclude>META-INF/LICENSE*</exclude>
