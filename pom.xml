@@ -17,7 +17,6 @@
 
 		<spigot.version>1.20-R0.1-SNAPSHOT</spigot.version>
 		<bstats.version>3.2.1</bstats.version>
-		<faststats.version>0.22.0</faststats.version>
 		<vault.version>2.21</vault.version>
 		<sellgui.version>1.6.1</sellgui.version>
 		<placeholderapi.version>2.12.3</placeholderapi.version>
